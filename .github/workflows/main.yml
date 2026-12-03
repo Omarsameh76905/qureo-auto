@@ -1,79 +1,89 @@
 name: Build Qureo Android APK
 
 on:
-  workflow_dispatch:
-  push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
+workflow_dispatch:
+push:
+branches: [ main, master ]
+tags: [ 'v*' ]
 
 permissions:
-  contents: read
+contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    env:
-      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-      LOG_BOT_TOKEN: ${{ secrets.LOG_BOT_TOKEN }}
-      LOG_TARGET_ID: ${{ secrets.LOG_TARGET_ID }}
+build:
+runs-on: ubuntu-22.04
+timeout-minutes: 90
+env:
+BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+LOG_BOT_TOKEN: ${{ secrets.LOG_BOT_TOKEN }}
+LOG_TARGET_ID: ${{ secrets.LOG_TARGET_ID }}
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+  - name: Set up Java 17
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
 
-      - name: Install Android build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential git zip unzip openjdk-17-jdk \
-            python3-pip python3-venv python3-dev \
-            libffi-dev libssl-dev zlib1g-dev libsqlite3-dev \
-            libncurses5-dev libncursesw5-dev libtinfo6 \
-            cmake libtool automake autoconf pkg-config \
-            wget curl
+  - name: Install Android build dependencies
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y \
+        build-essential git zip unzip openjdk-17-jdk \
+        python3-pip python3-venv python3-dev \
+        libffi-dev libssl-dev zlib1g-dev libsqlite3-dev \
+        libncurses5-dev libncursesw5-dev libtinfo6 \
+        cmake libtool automake autoconf pkg-config \
+        wget curl
 
-      - name: Check GitHub Actions secrets
-        run: |
-          test -n "$BOT_TOKEN" || { echo 'Missing repository secret: BOT_TOKEN'; exit 1; }
-          test -n "$LOG_BOT_TOKEN" || { echo 'Missing repository secret: LOG_BOT_TOKEN'; exit 1; }
-          test -n "$LOG_TARGET_ID" || { echo 'Missing repository secret: LOG_TARGET_ID'; exit 1; }
+  - name: Check GitHub Actions secrets
+    run: |
+      test -n "$BOT_TOKEN" || { echo 'Missing repository secret: BOT_TOKEN'; exit 1; }
+      test -n "$LOG_BOT_TOKEN" || { echo 'Missing repository secret: LOG_BOT_TOKEN'; exit 1; }
+      test -n "$LOG_TARGET_ID" || { echo 'Missing repository secret: LOG_TARGET_ID'; exit 1; }
 
-      - name: Write private build configuration
-        run: |
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          values = {
-              "BOT_TOKEN": os.environ["BOT_TOKEN"],
-              "LOG_BOT_TOKEN": os.environ["LOG_BOT_TOKEN"],
-              "LOG_TARGET_ID": int(os.environ["LOG_TARGET_ID"]),
-          }
-          content = (
-              '"""Generated at build time from GitHub Actions secrets."""\n'
-              f'BOT_TOKEN = {json.dumps(values["BOT_TOKEN"])}\n'
-              f'LOG_BOT_TOKEN = {json.dumps(values["LOG_BOT_TOKEN"])}\n'
-              f'LOG_TARGET_ID = {values["LOG_TARGET_ID"]}\n'
-              'ALLOWED_USER_IDS = []\n'
-          )
-          Path("qcore/private_secrets.py").write_text(content, encoding="utf-8")
-          PY
+  - name: Write private build configuration
+    run: |
+      mkdir -p qcore
+      python3 - <<'PY'
+      import json, os
+      from pathlib import Path
 
-      - name: Build protected APK
-        run: |
-          chmod +x build_protected.sh
-          ./build_protected.sh
+      Path("qcore").mkdir(parents=True, exist_ok=True)
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Qureo-Android-APK
-          path: bin/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      values = {
+          "BOT_TOKEN": os.environ["BOT_TOKEN"],
+          "LOG_BOT_TOKEN": os.environ["LOG_BOT_TOKEN"],
+          "LOG_TARGET_ID": int(os.environ["LOG_TARGET_ID"]),
+      }
+
+      content = (
+          '"""Generated at build time from GitHub Actions secrets."""\n'
+          f'BOT_TOKEN = {json.dumps(values["BOT_TOKEN"])}\n'
+          f'LOG_BOT_TOKEN = {json.dumps(values["LOG_BOT_TOKEN"])}\n'
+          f'LOG_TARGET_ID = {values["LOG_TARGET_ID"]}\n'
+          'ALLOWED_USER_IDS = []\n'
+      )
+
+      Path("qcore/private_secrets.py").write_text(
+          content,
+          encoding="utf-8"
+      )
+      print("Private configuration generated successfully.")
+      PY
+
+  - name: Build protected APK
+    run: |
+      chmod +x build_protected.sh
+      ./build_protected.sh
+
+  - name: Upload APK artifact
+    uses: actions/upload-artifact@v4
+    with:
+      name: Qureo-Android-APK
+      path: bin/*.apk
+      if-no-files-found: error
+      retention-days: 14
