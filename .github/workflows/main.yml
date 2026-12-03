@@ -3,8 +3,11 @@ name: Build Qureo Android APK
 on:
 workflow_dispatch:
 push:
-branches: [ main, master ]
-tags: [ 'v*' ]
+branches:
+- main
+- master
+tags:
+- 'v*'
 
 permissions:
 contents: read
@@ -13,10 +16,11 @@ jobs:
 build:
 runs-on: ubuntu-22.04
 timeout-minutes: 90
+
 env:
-BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-LOG_BOT_TOKEN: ${{ secrets.LOG_BOT_TOKEN }}
-LOG_TARGET_ID: ${{ secrets.LOG_TARGET_ID }}
+  BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+  LOG_BOT_TOKEN: ${{ secrets.LOG_BOT_TOKEN }}
+  LOG_TARGET_ID: ${{ secrets.LOG_TARGET_ID }}
 
 steps:
   - name: Checkout repository
@@ -41,18 +45,17 @@ steps:
 
   - name: Check GitHub Actions secrets
     run: |
-      test -n "$BOT_TOKEN" || { echo 'Missing repository secret: BOT_TOKEN'; exit 1; }
-      test -n "$LOG_BOT_TOKEN" || { echo 'Missing repository secret: LOG_BOT_TOKEN'; exit 1; }
-      test -n "$LOG_TARGET_ID" || { echo 'Missing repository secret: LOG_TARGET_ID'; exit 1; }
+      test -n "$BOT_TOKEN" || { echo "Missing BOT_TOKEN"; exit 1; }
+      test -n "$LOG_BOT_TOKEN" || { echo "Missing LOG_BOT_TOKEN"; exit 1; }
+      test -n "$LOG_TARGET_ID" || { echo "Missing LOG_TARGET_ID"; exit 1; }
 
   - name: Write private build configuration
     run: |
       mkdir -p qcore
       python3 - <<'PY'
-      import json, os
+      import json
+      import os
       from pathlib import Path
-
-      Path("qcore").mkdir(parents=True, exist_ok=True)
 
       values = {
           "BOT_TOKEN": os.environ["BOT_TOKEN"],
@@ -61,7 +64,7 @@ steps:
       }
 
       content = (
-          '"""Generated at build time from GitHub Actions secrets."""\n'
+          '"""Generated private configuration."""\n'
           f'BOT_TOKEN = {json.dumps(values["BOT_TOKEN"])}\n'
           f'LOG_BOT_TOKEN = {json.dumps(values["LOG_BOT_TOKEN"])}\n'
           f'LOG_TARGET_ID = {values["LOG_TARGET_ID"]}\n'
@@ -69,10 +72,10 @@ steps:
       )
 
       Path("qcore/private_secrets.py").write_text(
-          content,
-          encoding="utf-8"
+          content, encoding="utf-8"
       )
-      print("Private configuration generated successfully.")
+      print("Private configuration created.")
+
       PY
 
   - name: Build protected APK
