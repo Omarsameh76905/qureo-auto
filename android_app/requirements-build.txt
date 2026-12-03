@@ -1,7 +1,0 @@
-# Build tools (Linux/WSL recommended)
-pyarmor>=9.3,<10
-pyarmor.cli.core.android
-buildozer
-cython
-
-pyarmor.cli.runtime~=2.1.0
