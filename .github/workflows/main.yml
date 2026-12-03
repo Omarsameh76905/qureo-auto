@@ -1,86 +1,79 @@
-name: Build Android APK
+name: Build Qureo Android APK
 
 on:
-  push:
-    branches: [ "main", "master" ]
   workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    name: Build Qureo APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      LOG_BOT_TOKEN: ${{ secrets.LOG_BOT_TOKEN }}
+      LOG_TARGET_ID: ${{ secrets.LOG_TARGET_ID }}
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
-      - name: Accept Android Licenses
+      - name: Install Android build dependencies
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential git zip unzip openjdk-17-jdk \
+            python3-pip python3-venv python3-dev \
+            libffi-dev libssl-dev zlib1g-dev libsqlite3-dev \
+            libncurses5-dev libncursesw5-dev libtinfo6 \
+            cmake libtool automake autoconf pkg-config \
+            wget curl
 
-      - name: Setup Gradle 8.6
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.6'
-
-      - name: Configure Repositories & Settings
+      - name: Check GitHub Actions secrets
         run: |
-          cat << 'EOF' > android_app/settings.gradle
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  maven { url 'https://repo1.maven.org/maven2/' }
-                  gradlePluginPortal()
-              }
+          test -n "$BOT_TOKEN" || { echo 'Missing repository secret: BOT_TOKEN'; exit 1; }
+          test -n "$LOG_BOT_TOKEN" || { echo 'Missing repository secret: LOG_BOT_TOKEN'; exit 1; }
+          test -n "$LOG_TARGET_ID" || { echo 'Missing repository secret: LOG_TARGET_ID'; exit 1; }
+
+      - name: Write private build configuration
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          values = {
+              "BOT_TOKEN": os.environ["BOT_TOKEN"],
+              "LOG_BOT_TOKEN": os.environ["LOG_BOT_TOKEN"],
+              "LOG_TARGET_ID": int(os.environ["LOG_TARGET_ID"]),
           }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
-              repositories {
-                  google()
-                  mavenCentral()
-                  maven { url 'https://repo1.maven.org/maven2/' }
-              }
-          }
-          rootProject.name = "QureoAutoSolver"
-          include ':app'
-          EOF
+          content = (
+              '"""Generated at build time from GitHub Actions secrets."""\n'
+              f'BOT_TOKEN = {json.dumps(values["BOT_TOKEN"])}\n'
+              f'LOG_BOT_TOKEN = {json.dumps(values["LOG_BOT_TOKEN"])}\n'
+              f'LOG_TARGET_ID = {values["LOG_TARGET_ID"]}\n'
+              'ALLOWED_USER_IDS = []\n'
+          )
+          Path("qcore/private_secrets.py").write_text(content, encoding="utf-8")
+          PY
 
-      - name: Build APK
-        working-directory: android_app
+      - name: Build protected APK
         run: |
-          gradle assembleDebug --refresh-dependencies --stacktrace
-          mkdir -p output_apk
-          cp app/build/outputs/apk/debug/*.apk output_apk/QureoAutoSolver_Turbo.apk
+          chmod +x build_protected.sh
+          ./build_protected.sh
 
-      - name: Upload APK to Artifacts
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: QureoAutoSolver_Turbo_APK
-          path: android_app/output_apk/QureoAutoSolver_Turbo.apk
+          name: Qureo-Android-APK
+          path: bin/*.apk
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish Release with APK
-        uses: softprops/action-gh-release@v2
-        continue-on-error: true
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-        with:
-          tag_name: v2.0-mobile
-          name: "Qureo Auto Solver 2026 - Turbo Mobile APK"
-          body: |
-            ### ⚡ QUREO AUTO SOLVER 2026 - TURBO MOBILE APK
-            - حل جميع الفصول الـ 42 بنسبة 100% (5 ماسات كاملة لكل فصل).
-            - يدعم المنهج العربي والإنجليزي تلقائياً.
-          files: android_app/output_apk/QureoAutoSolver_Turbo.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          retention-days: 14
