@@ -1,1 +1,0 @@
-# Qureo protected application package.
